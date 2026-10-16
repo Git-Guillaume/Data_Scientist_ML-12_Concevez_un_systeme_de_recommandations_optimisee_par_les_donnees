@@ -1,0 +1,13 @@
+.idea/
+EOF
+.DS_Store
+
+!.gitignore
+.env
+.venv/
+
+__pycache__/
+*.pyc
+.pytest_cache/
+
+PENSE_BETE.md
