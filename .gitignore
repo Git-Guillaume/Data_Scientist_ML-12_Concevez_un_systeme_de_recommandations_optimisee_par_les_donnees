@@ -10,4 +10,9 @@ __pycache__/
 *.pyc
 .pytest_cache/
 
+models/
+mlruns/
+
+mlflow.db
+
 PENSE_BETE.md
