@@ -1,33 +1,49 @@
 from pydantic import BaseModel, Field
-from typing import Optional, Dict, Any
+from typing import Optional, Dict
 
-class CultureFeatures(BaseModel):
-    """Données d'entrée pour la prédiction du rendement."""
-    Area: Optional[str] = Field(None, description="Pays")
-    Item: Optional[str] = Field(None, description="Type de culture")
-    Year: Optional[int] = Field(None, description="Années")
-    Pesticide: Optional[float] = Field(None, alias="Pesticide(t)", description="Pesticide utilisé (en tonnes)")
-    Temperature: Optional[float] = Field(None, alias="Avg_temp(c)", description="Température (celsius)")
-    Precipitation: Optional[float] = Field(None, alias="Avg_rainfall(mm / Y)", description="Pluie tombée par année")
 
-    def to_dict(self) -> Dict[str, Any]:
-        """Conversion en dictionnaire"""
-        return self.model_dump()
+class Contexte(BaseModel):
+    """Contexte d'une parcelle : pays, années et climat (facultatif)."""
+    Area: str = Field(..., description="Pays", examples=["France"])
+    Year: int = Field(..., ge=1900, le=2100, description="Années", examples=[2000])
+    Pesticide: Optional[float] = Field(None, ge=0,  description="Pesticide utilisé (tonnes), facultatif")
+    Temperature: Optional[float] = Field(None, ge=-60, le=60, description="Température moyenne annuelle (°C), facultatif")
+    Precipitation: Optional[float] = Field(None, ge=0, description="Précipitation annuelle (mm), facultatif")
+
+
+class PredictRequest(Contexte):
+    """Entrée de POST/predict : le contexte et la culture."""
+    Item: str = Field(..., description="Type de culture", examples=["Maize"])
+
+
+class RecommendRequest(Contexte):
+    """Entrée de POST/recommend : le contexte seul."""
 
 
 class HealthResponse(BaseModel):
-    """Réponse de l'endpoint /health."""
+    """Réponse de GET/health."""
     status:       str  = Field(..., description="ok ou error")
     model_loaded: bool = Field(..., description="Modèle chargé en mémoire")
 
 
 class YieldPredict(BaseModel):
-    """Réponse de l'endpoint /predict"""
-    Yield: float= Field(description="Rendement prédit")
+    """Réponse de POST/predict : Prédiction du rendement selon contexte."""
+    Yield: float= Field(description="Rendement prédit (t/ha)")
+    source_climat: str = Field(..., description="fourni, partiel, donnees_pays ou moyenne_pays")
+    climat_utilise: Dict[str, float] = Field(description="Valeurs de climat utilisées pour la prédiction")
+    avertissements: list[str] = Field(default_factory=list)
 
 
 class ItemRecommendation(BaseModel):
     Item: str = Field(description="Type de culture")
-    Yield: float= Field(description="Rendement de la culture")
+    Yield: float= Field(description="Rendement prédit (t/ha)")
+
+
+class RecommendResponse(BaseModel):
+    """Réponse de POST /recommend : cultures classées par rendement décroissant."""
+    classement: list[ItemRecommendation]
+    source_climat: str
+    climat_utilise: Dict[str, float]
+    avertissements: list[str] = Field(default_factory=list)
 
 

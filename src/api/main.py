@@ -2,14 +2,15 @@ import time
 import pandas as pd
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
-from src.api.schemas import CultureFeatures, HealthResponse ,YieldPredict, ItemRecommendation
-from src.api.model_loader import download_model, get_model, get_features,get_config, get_pipeline
+from src.api.schemas import HealthResponse, PredictRequest, YieldPredict, RecommendRequest, RecommendResponse, ItemRecommendation
+from src.api.model_loader import chargement_modele, get_model, get_reference, modele_charge
 from src.api.logger import init_logger, log_prediction
+from src.api.service import trouver_nom, completer_climat,construire_ligne, avertissements, avertissement_annee
 
 # Lifespan - Chargement du modèle au démarrage de l'API
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    download_model()
+    chargement_modele()
     init_logger()
     yield
 
@@ -26,34 +27,74 @@ app = FastAPI(
 def health():
     return HealthResponse(
         status="ok",
-        model_loaded=True)
+        model_loaded=modele_charge())
 
 
 # Endpoint prédiction du rendement
-@app.get("/predict", response_model=YieldPredict)
-def predict(culture: CultureFeatures):
-    start = time.time()
+@app.post("/predict", response_model=YieldPredict)
+def predict(req : PredictRequest):
+    debut = time.time()
+    ref = get_reference()
+
     try:
-        X = pd.DataFrame([culture.model_dump()])
-        yield_predict = float(get_model().predict(X)[0])
-        latency_ms = (time.time() - start) * 1000
-        log_prediction(_yield= yield_predict, latency_ms = latency_ms)
-        return YieldPredict(Yield = yield_predict)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        area = trouver_nom(req.Area, ref["Area"].unique(),"Pays")
+        item = trouver_nom(req.Item, ref["Item"].unique(),"Culture")
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+    fourni = {"Pesticide": req.Pesticide, "Temperature": req.Temperature, "Precipitation": req.Precipitation}
+    climat, source = completer_climat(area, req.Year, fourni)
+    X = construire_ligne(area, item , req.Year, climat)
+
+    rendement = float(get_model().predict(X)[0])
+    latence_ms = (time.time() - debut) * 1000
+
+    log_prediction(
+        area=area,
+        item=item,
+        year=req.Year,
+        pesticide=climat["Pesticide(t)"],
+        temperature=climat["Avg_temp(c)"],
+        precipitation=climat["Avg_rainfall(mm/Y)"],
+        _yield=rendement,
+        latency_ms=latence_ms,
+        inputs=req.model_dump())
+
+    return YieldPredict(Yield=round(rendement, 3), source_climat=source, climat_utilise=climat, avertissements=avertissements(area, item, req.Year))
 
 
 # Endpoint recommendation selon données agronomiques
-@app.get("/item", response_model=ItemRecommendation)
-def recommend(culture: CultureFeatures):
-    start = time.time()
+@app.post("/recommend", response_model=RecommendResponse)
+def recommend(req: RecommendRequest):
+    debut = time.time()
+    ref = get_reference()
+
     try:
-        X = pd.DataFrame([culture.model_dump()])
-        return ItemRecommendation(
-            Item = X["Item"],
-            Yield = X["Yield"].sort_values(ascending=False).head(10))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        area = trouver_nom(req.Area, ref["Area"].unique(),"Pays")
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
 
+    fourni = {"Pesticide": req.Pesticide, "Temperature": req.Temperature, "Precipitation": req.Precipitation}
+    climat, source = completer_climat(area, req.Year, fourni)
 
+    #Cultures ayant un historique dans le pays
+    cultures = sorted(ref.loc[ref["Area"] == area, "Item"].unique())
 
+    #Une ligne par culture, prédites en un seul appel au modèle
+    X = pd.concat([construire_ligne(area, c, req.Year, climat) for c in cultures], ignore_index=True)
+    predictions = get_model().predict(X)
+    classement = []
+    for culture, prediction in zip(cultures, predictions):
+        classement.append(ItemRecommendation(Item=culture, Yield=round(float(prediction), 3)))
+
+    classement.sort(key=lambda r: r.Yield, reverse=True)
+
+    meilleure = classement[0]
+    log_prediction(area=area, item=meilleure.Item, year=req.Year,
+                   pesticide=climat["Pesticide(t)"], temperature=climat["Avg_temp(c)"],
+                   precipitation=climat["Avg_rainfall(mm/Y)"], _yield=meilleure.Yield,
+                   latency_ms=(time.time() - debut) * 1000,
+                   inputs={"route": "recommend", **req.model_dump()})
+
+    return RecommendResponse(classement=classement, source_climat=source, climat_utilise=climat,
+                             avertissements=avertissement_annee(req.Year))

@@ -15,4 +15,6 @@ mlruns/
 
 mlflow.db
 
+logs/
+
 PENSE_BETE.md

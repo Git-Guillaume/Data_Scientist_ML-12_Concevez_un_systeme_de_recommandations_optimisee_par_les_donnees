@@ -14,13 +14,8 @@ def init_logger():
     Appelé au démarrage de l'api dans lifespan()
     """
     LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-
-    try:
-        LOG_PATH.write_text(Path(LOG_PATH).read_text())
-        lines = LOG_PATH.read_text().strip().split("\n")
-        print(f"Logs récupérés: {len(lines)} entrées")
-    except Exception as e:
-        print(f"Aucun log existant (démarrage propre) ({e})")
+    nb = sum(1 for _ in open(LOG_PATH)) if LOG_PATH.exists() else 0
+    print(f"Logs existants : {nb} entrées")
 
 
 def log_prediction(

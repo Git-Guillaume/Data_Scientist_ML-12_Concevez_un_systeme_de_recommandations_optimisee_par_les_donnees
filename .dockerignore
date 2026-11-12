@@ -1,0 +1,8 @@
+.venv/
+.git/
+.idea/
+notebooks/
+mlflow.db
+data/01_brute/
+logs/
+**/__pycache__/

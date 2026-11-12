@@ -1,39 +1,37 @@
+import os
 import joblib
+import pandas as pd
 from pathlib import Path
-from dotenv import load_dotenv
 
-load_dotenv()
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+MODEL_PATH = Path(os.getenv("MODEL_PATH", BASE_DIR / "models" / "rf.joblib"))
+DATA_PATH = Path(os.getenv("DATA_PATH", BASE_DIR / "data" / "02_traitee" / "CYP_yield_merged.csv"))
 
 # Variables globales
-_racine = Path("..").resolve()
 _model = None
-_pipeline = None
-_features = None
-_config = None
+_reference = None
 
-def download_model():
-    """Télécharge le model depuis l'image Docker."""
-    global _model, _pipeline, _features, _config
-    RF = joblib.load(_racine / "rf.joblib")
-    _model = RF
+
+def chargement_modele():
+    """Charge le modèle et la table de référence en mémoire (appelé au démarrage de l'API)."""
+    global _model, _reference
+    _model = joblib.load(MODEL_PATH)
+    _reference = pd.read_csv(DATA_PATH)
+
 
 def get_model():
     if _model is None:
-        raise Exception("Modèle non chargé.")
+        raise RuntimeError("Modèle non chargé.")
     return _model
 
-def get_pipeline():
-    if _pipeline is None:
-        raise Exception("Pipeline non chargé.")
-    return _pipeline
 
-def get_features():
-    if _features is None:
-        raise Exception(" Features non chargées.")
-    return _features
+def get_reference():
+    if _reference is None:
+        raise RuntimeError("Référence non chargée.")
+    return _reference
 
-def get_config():
-    if _config is None:
-        raise Exception("Configuration non chargée.")
-    return _config
 
+def modele_charge() -> bool:
+    if _model is not None:
+        return True
