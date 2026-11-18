@@ -2,7 +2,7 @@ import time
 import pandas as pd
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
-from src.api.schemas import HealthResponse, PredictRequest, YieldPredict, RecommendRequest, RecommendResponse, ItemRecommendation
+from src.api.schemas import HealthResponse, PredictRequest, YieldPredict, RecommendRequest, RecommendResponse, ItemRecommendation, OptionsResponse, ClimatResponse
 from src.api.model_loader import chargement_modele, get_model, get_reference, modele_charge
 from src.api.logger import init_logger, log_prediction
 from src.api.service import trouver_nom, completer_climat,construire_ligne, avertissements, avertissement_annee
@@ -31,7 +31,7 @@ def health():
 
 
 # Endpoint prédiction du rendement
-@app.post("/predict", response_model=YieldPredict)
+@app.post("/predict", response_model=YieldPredict, summary="Prediction de culture", description="Permet d'obtenir une prédiction de rendement selon les caractéristiques fournies. ")
 def predict(req : PredictRequest):
     debut = time.time()
     ref = get_reference()
@@ -64,7 +64,7 @@ def predict(req : PredictRequest):
 
 
 # Endpoint recommendation selon données agronomiques
-@app.post("/recommend", response_model=RecommendResponse)
+@app.post("/recommend", response_model=RecommendResponse, summary="Recommandation de culture", description="Permet de connaître les cultures ayant le meilleur rendement selon les caractéristiques fournies. ")
 def recommend(req: RecommendRequest):
     debut = time.time()
     ref = get_reference()
@@ -98,3 +98,24 @@ def recommend(req: RecommendRequest):
 
     return RecommendResponse(classement=classement, source_climat=source, climat_utilise=climat,
                              avertissements=avertissement_annee(req.Year))
+
+
+# Endpoint de récupération des données (liste pays, culture..)
+@app.get("/options", response_model=OptionsResponse, summary="Récupération informations", description="Pays, cultures disponibles par pays et période des données.")
+def options():
+    ref = get_reference()
+    cultures_par_pays = ref.groupby("Area")["Item"].agg(lambda s: sorted(s.unique())).to_dict()
+    return OptionsResponse(
+        annees={"min": int(ref["Year"].min()), "max": int(ref["Year"].max())},
+        cultures_par_pays=cultures_par_pays)
+
+
+@app.get("/climat", response_model=ClimatResponse, summary="Récupération information par défaut", description="Valeurs de climat par défaut (données du pays et de l'année, sinon moyenne du pays).")
+def climat_par_defaut(Area: str, Year: int):
+    ref = get_reference()
+    try:
+        area = trouver_nom(Area, ref["Area"].unique(), "Pays")
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    valeurs, source = completer_climat(area, Year, {"Pesticide": None, "Temperature": None, "Precipitation": None})
+    return ClimatResponse(source_climat=source, climat=valeurs)

@@ -21,17 +21,20 @@ def chargement_modele():
 
 
 def get_model():
+    """Sert le modèle."""
     if _model is None:
         raise RuntimeError("Modèle non chargé.")
     return _model
 
 
 def get_reference():
+    """Sert le fichier de référence"""
     if _reference is None:
         raise RuntimeError("Référence non chargée.")
     return _reference
 
 
 def modele_charge() -> bool:
+    """Indication si modèle chargé."""
     if _model is not None:
         return True

@@ -6,9 +6,9 @@ class Contexte(BaseModel):
     """Contexte d'une parcelle : pays, années et climat (facultatif)."""
     Area: str = Field(..., description="Pays", examples=["France"])
     Year: int = Field(..., ge=1900, le=2100, description="Années", examples=[2000])
-    Pesticide: Optional[float] = Field(None, ge=0,  description="Pesticide utilisé (tonnes), facultatif")
-    Temperature: Optional[float] = Field(None, ge=-60, le=60, description="Température moyenne annuelle (°C), facultatif")
-    Precipitation: Optional[float] = Field(None, ge=0, description="Précipitation annuelle (mm), facultatif")
+    Pesticide: Optional[float] = Field(None, ge=0,  description="Pesticide utilisé (tonnes), facultatif", examples=[550.5])
+    Temperature: Optional[float] = Field(None, ge=-60, le=60, description="Température moyenne annuelle (°C), facultatif", examples=[27.5])
+    Precipitation: Optional[float] = Field(None, ge=0, description="Précipitation annuelle (mm), facultatif", examples=[1000])
 
 
 class PredictRequest(Contexte):
@@ -45,5 +45,17 @@ class RecommendResponse(BaseModel):
     source_climat: str
     climat_utilise: Dict[str, float]
     avertissements: list[str] = Field(default_factory=list)
+
+
+class OptionsResponse(BaseModel):
+    """Réponse de GET /options : valeurs acceptées par l'API."""
+    annees: Dict[str, int] = Field(description="Période des données (min et max)")
+    cultures_par_pays: Dict[str, list[str]] = Field(description="Cultures ayant un historique, par pays")
+
+
+class ClimatResponse(BaseModel):
+    """Réponse de GET /climat : valeurs de climat par défaut pour un pays et une année."""
+    source_climat: str
+    climat: Dict[str, float]
 
 
