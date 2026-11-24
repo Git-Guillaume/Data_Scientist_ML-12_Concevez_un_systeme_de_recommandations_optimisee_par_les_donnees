@@ -21,6 +21,8 @@ jobs:
         run: uv sync --frozen
 
       - name: Entraîner et évaluer le modèle
+        env:
+          R2_MIN: "0.999"
         run: uv run python -m src.ml.train
 
       - name: Résumé des métriques

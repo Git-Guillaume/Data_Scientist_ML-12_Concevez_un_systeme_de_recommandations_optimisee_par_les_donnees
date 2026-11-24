@@ -54,6 +54,7 @@ def main():
     modele.fit(X_train, y_train)
     metriques = evaluer(y_test, modele.predict(X_test))
     print("Métriques sur le jeu de test :", metriques)
+    print("Seuils appliqués :", SEUILS)
 
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     METRICS_PATH.write_text(json.dumps({**metriques, "seuils": SEUILS}, indent=2))
