@@ -58,7 +58,7 @@ jobs:
 
         - name: Vérifier que l'API démarre
           run: |
-            docker run -d --name api -p 8000:8000 agri-api:ci
+            docker run -d --name api -p 8000:8000 agri-api
             for i in $(seq 1 30); do
               if curl -sf http://127.0.0.1:8000/health; then
                 exit 0
