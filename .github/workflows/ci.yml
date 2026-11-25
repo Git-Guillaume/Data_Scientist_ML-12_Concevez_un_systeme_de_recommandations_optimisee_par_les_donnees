@@ -54,11 +54,11 @@ jobs:
             path: models
 
         - name: Construire l'image Docker de l'API
-          run: docker build -f src/api/Dockerfile -t agri-api .
+          run: docker build -t agri-api:ci .
 
         - name: Vérifier que l'API démarre
           run: |
-            docker run -d --name api -p 8000:8000 agri-api
+            docker run -d --name api -p 8000:8000 agri-api:ci
             for i in $(seq 1 30); do
               if curl -sf http://127.0.0.1:8000/health; then
                 exit 0
