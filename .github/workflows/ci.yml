@@ -66,12 +66,33 @@ jobs:
               sleep 2
             done
             docker logs api
+            docker rm -f api
             exit 1
+
+        - name: Sauvegarder l'image Docker
+          run: docker save agri-api:ci -o agri-api.tar
+
+        - name: Transférer l'image Docker
+          uses: actions/upload-artifact@v4
+          with:
+            name: image-docker
+            path: agri-api.tar
+            retention-days: 1
 
   Deploiement:
     needs: build-docker
     runs-on: ubuntu-latest
     steps:
+      - name: Récupérer l'image Docker
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/download-artifact@v4
+        with:
+          name: image-docker
+
+      - name: Charger l'image Docker
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker load -i agri-api.tar
+
       - name: Connexion à Docker Hub
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v3
@@ -83,10 +104,10 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/agri-api"
-          
+
           docker tag agri-api:ci "$IMAGE:latest"
           docker tag agri-api:ci "$IMAGE:${GITHUB_SHA::7}"
-          
+
           docker push "$IMAGE:latest"
           docker push "$IMAGE:${GITHUB_SHA::7}"
 
