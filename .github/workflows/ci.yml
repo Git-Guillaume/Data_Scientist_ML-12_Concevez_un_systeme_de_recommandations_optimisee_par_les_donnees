@@ -67,3 +67,26 @@ jobs:
             done
             docker logs api
             exit 1
+
+  Deploiement:
+    needs: build-docker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Connexion à Docker Hub
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Publier l'image Docker
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/agri-api"
+          
+          docker tag agri-api:ci "$IMAGE:latest"
+          docker tag agri-api:ci "$IMAGE:${GITHUB_SHA::7}"
+          
+          docker push "$IMAGE:latest"
+          docker push "$IMAGE:${GITHUB_SHA::7}"
+
