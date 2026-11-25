@@ -54,7 +54,7 @@ jobs:
             path: models
 
         - name: Construire l'image Docker de l'API
-          run: docker build -f src/api/Dockerfile -t agri-api
+          run: docker build -f src/api/Dockerfile -t agri-api .
 
         - name: Vérifier que l'API démarre
           run: |
