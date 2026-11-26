@@ -1,3 +1,4 @@
+
 name: CI
 
 on:
@@ -41,73 +42,103 @@ jobs:
           path: models/rf.joblib
 
   build-docker:
-      needs: entrainement-et-tests
-      runs-on: ubuntu-latest
-      steps:
-        - name: Récupérer le code
-          uses: actions/checkout@v4
+    needs: entrainement-et-tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
 
-        - name: Récupérer le modèle entraîné
-          uses: actions/download-artifact@v4
-          with:
-            name: modele
-            path: models
+      - name: Récupérer le modèle entraîné
+        uses: actions/download-artifact@v4
+        with:
+          name: modele
+          path: models
 
-        - name: Construire l'image Docker de l'API
-          run: docker build -t agri-api:ci .
+      - name: Construire l'image Docker de l'API
+        run: docker build -f src/api/Dockerfile -t agri-api:ci .
 
-        - name: Vérifier que l'API démarre
-          run: |
-            docker run -d --name api -p 8000:8000 agri-api:ci
-            for i in $(seq 1 30); do
-              if curl -sf http://127.0.0.1:8000/health; then
-                exit 0
-              fi
-              sleep 2
-            done
-            docker logs api
-            docker rm -f api
-            exit 1
+      - name: Construire l'image Docker de Streamlit
+        run: docker build -f src/streamlit/Dockerfile -t agri-app:ci .
 
-        - name: Sauvegarder l'image Docker
-          run: docker save agri-api:ci -o agri-api.tar
+      - name: Vérifier que l'API démarre
+        run: |
+          docker run -d --name api -p 8000:8000 agri-api:ci
 
-        - name: Transférer l'image Docker
-          uses: actions/upload-artifact@v4
-          with:
-            name: image-docker
-            path: agri-api.tar
-            retention-days: 1
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/health; then
+              docker rm -f api
+              exit 0
+            fi
+            sleep 2
+          done
+
+          docker logs api
+          docker rm -f api
+          exit 1
+
+      - name: Vérifier que Streamlit démarre
+        run: |
+          docker run -d --name app -p 8501:8501 agri-app:ci
+
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8501/_stcore/health; then
+              docker rm -f app
+              exit 0
+            fi
+            sleep 2
+          done
+
+          docker logs app
+          docker rm -f app
+          exit 1
+
+      - name: Sauvegarder les deux images Docker
+        run: docker save agri-api:ci agri-app:ci -o images-docker.tar
+
+      - name: Transférer les images Docker
+        uses: actions/upload-artifact@v4
+        with:
+          name: images-docker
+          path: images-docker.tar
+          retention-days: 1
 
   Deploiement:
     needs: build-docker
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+
     steps:
-      - name: Récupérer l'image Docker
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Récupérer les images Docker
         uses: actions/download-artifact@v4
         with:
-          name: image-docker
+          name: images-docker
 
-      - name: Charger l'image Docker
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: docker load -i agri-api.tar
+      - name: Charger les images Docker
+        run: docker load -i images-docker.tar
 
       - name: Connexion à Docker Hub
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Publier l'image Docker
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Publier les images Docker
         run: |
-          IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/agri-api"
+          set -e
 
-          docker tag agri-api:ci "$IMAGE:latest"
-          docker tag agri-api:ci "$IMAGE:${GITHUB_SHA::7}"
+          REPO="${{ secrets.DOCKERHUB_USERNAME }}/agri-recommender"
+          SHA="${GITHUB_SHA::7}"
 
-          docker push "$IMAGE:latest"
-          docker push "$IMAGE:${GITHUB_SHA::7}"
+          # Image API
+          docker tag agri-api:ci "$REPO:api-latest"
+          docker tag agri-api:ci "$REPO:api-$SHA"
 
+          docker push "$REPO:api-latest"
+          docker push "$REPO:api-$SHA"
+
+          # Image Streamlit
+          docker tag agri-app:ci "$REPO:streamlit-latest"
+          docker tag agri-app:ci "$REPO:streamlit-$SHA"
+
+          docker push "$REPO:streamlit-latest"
+          docker push "$REPO:streamlit-$SHA"
