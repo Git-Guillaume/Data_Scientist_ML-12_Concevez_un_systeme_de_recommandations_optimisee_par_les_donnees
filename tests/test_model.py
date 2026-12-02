@@ -27,5 +27,5 @@ def test_prediction_positive():
     assert prediction[0] > 0
 
 
-def test_echec_notification():
-    assert False, "Echec volontaire pour tester les notifications CI"
+#def test_echec_notification():
+#    assert False, "Echec volontaire pour tester les notifications CI"
