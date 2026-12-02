@@ -25,3 +25,7 @@ def test_prediction_positive():
     prediction = get_model().predict(construire_ligne("France", "Maize", 2010, climat))
     assert len(prediction) == 1
     assert prediction[0] > 0
+
+
+def test_echec_notification():
+    assert False, "Echec volontaire pour tester les notifications CI"
